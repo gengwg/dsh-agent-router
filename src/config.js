@@ -63,7 +63,8 @@ function validateRule(rule, path, issues) {
   if (
     !Array.isArray(rule.keywords) ||
     rule.keywords.length === 0 ||
-    !rule.keywords.every(nonEmptyString)
+    // Spread first: every() skips holes in a sparse array.
+    ![...rule.keywords].every(nonEmptyString)
   ) {
     issues.push({ path: [...path, 'keywords'], message: 'keywords must be a non-empty array of non-empty strings' });
   }

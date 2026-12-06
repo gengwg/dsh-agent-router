@@ -35,7 +35,7 @@ test('the flat match/provider/model shape is rejected with a path', () => {
 });
 
 test('keywords must be a non-empty list of non-empty strings', () => {
-  for (const keywords of [undefined, [], [''], ['ok', 3], 'review']) {
+  for (const keywords of [undefined, [], [''], ['ok', 3], 'review', new Array(1), ['ok', , 'b']]) {
     const result = Config['~standard'].validate({
       rules: [{ keywords, route: { provider: 'p', model: 'm' } }],
     });
