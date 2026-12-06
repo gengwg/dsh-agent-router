@@ -20,12 +20,12 @@ test('the package entry loads and routes in the JavaScript runtime', async () =>
   }
 
   apply(ctx, { rules })
-  const spec = { label: 'review', request: { prompt: 'inspect this' } }
+  const spec = { label: 'review', prompt: 'inspect this' }
   const routed = await ctx.subagents.startActivation(spec)
 
-  assert.equal(routed.request.agentOptions.provider, 'test-provider')
-  assert.equal(routed.request.agentOptions.model, 'test-model')
-  assert.deepEqual(spec, { label: 'review', request: { prompt: 'inspect this' } })
+  assert.equal(routed.agentOptions.provider, 'test-provider')
+  assert.equal(routed.agentOptions.model, 'test-model')
+  assert.deepEqual(spec, { label: 'review', prompt: 'inspect this' })
   assert.equal(typeof restore, 'function')
   restore()
   assert.equal(ctx.subagents.startActivation, original)
@@ -79,9 +79,9 @@ test('the DSH loader waits for subagents before activating the plugin', { skip }
   const entry = ctx.loader.resolve('agent-router')
   await entry.fiber.await()
 
-  const routed = await subagents.startActivation({ label: 'review', request: { prompt: 'inspect this' } })
-  assert.equal(routed.request.agentOptions.provider, 'test-provider')
-  assert.equal(routed.request.agentOptions.model, 'test-model')
+  const routed = await subagents.startActivation({ label: 'review', prompt: 'inspect this' })
+  assert.equal(routed.agentOptions.provider, 'test-provider')
+  assert.equal(routed.agentOptions.model, 'test-model')
 
   await entry.fiber.dispose()
   assert.equal(subagents.startActivation, original)

@@ -23,5 +23,5 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npm install -g @deepseek-ai/dsh@0.2.1-rc.5
+      - run: npm install -g @deepseek-ai/dsh@0.2.2-rc.5
       - run: DSH_NODE_MODULES="$(npm root -g)/@deepseek-ai/dsh/node_modules" npm test

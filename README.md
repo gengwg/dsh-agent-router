@@ -74,9 +74,9 @@ silently pass everything through.
   DSH's own inheritance applies.
 - **Non-route options survive.** `cwd`, token limits and other `agentOptions` are
   kept; only `provider`, `model` and `reasoningEffort` are rewritten.
-- **Providers that cannot take `agentOptions` are left alone.** Out-of-process
-  backends (for example ACP) declare `capabilities.agentOptions: false`; routing
-  them would fail the delegation, so they pass through untouched.
+- **Providers that cannot take `agentOptions` are left alone.** A registered
+  provider that does not declare `capabilities.agentOptions: true` (for example
+  ACP) would fail the delegation, so it passes through untouched.
 - **Pure decisions.** `decide(rules, { label, promptText, requested })` is exported
   and returns `{ action, reason, rule, matchedKeyword, agentOptions? }`, so you can
   dry-run a rule set in a script before enabling it. Pass rules through
@@ -103,7 +103,8 @@ npm test
 The unit tests need Node 22.18+ (TypeScript test files run via type stripping).
 Two tests load the plugin through DSH's real Cordis loader; they find a global DSH
 install automatically or via `DSH_NODE_MODULES=<dsh>/node_modules`, and are
-skipped when none is present. Tested against DSH `0.2.1-rc.5`.
+skipped when none is present. Tested against DSH `0.2.2-rc.5`. DSH `0.2.1-rc.5` passed
+task options in a nested `request` object, which this version does not read.
 
 ## License
 
