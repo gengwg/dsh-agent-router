@@ -101,10 +101,11 @@ npm test
 ```
 
 The unit tests need Node 22.18+ (TypeScript test files run via type stripping).
-Two tests load the plugin through DSH's real Cordis loader; they find a global DSH
-install automatically or via `DSH_NODE_MODULES=<dsh>/node_modules`, and are
-skipped when none is present. Tested against DSH `0.2.2-rc.5`. DSH `0.2.1-rc.5` passed
-task options in a nested `request` object, which this version does not read.
+Two tests load the plugin through DSH's real Cordis loader, and another checks the
+installed DSH version against `engines.dsh`. They find a global DSH install
+automatically or via `DSH_NODE_MODULES=<dsh>/node_modules`, and are skipped when
+none is present. Tested against DSH `0.2.2-rc.5` and `0.3.0-rc.1`. DSH `0.2.1-rc.5`
+passed task options in a nested `request` object, which this version does not read.
 
 ## License
 
