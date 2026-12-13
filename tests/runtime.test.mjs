@@ -57,6 +57,14 @@ function findDshNodeModules() {
 const dshRoot = findDshNodeModules()
 const skip = dshRoot ? false : 'DSH not installed (set DSH_NODE_MODULES)'
 
+test('the installed DSH version satisfies the package engine range', { skip }, () => {
+  const require = createRequire(import.meta.url)
+  const { satisfies } = require(join(dshRoot, 'semver'))
+  const { version } = require(join(dshRoot, '..', 'package.json'))
+  const { engines } = require('../package.json')
+  assert.equal(satisfies(version, engines.dsh), true, `${version} does not satisfy ${engines.dsh}`)
+})
+
 async function realLoader() {
   const { Context } = await import(`${dshRoot}/@deepseek-ai/cordis/lib/index.js`)
   const { Loader } = await import(`${dshRoot}/@deepseek-ai/cordis-plugin-loader/lib/index.js`)
