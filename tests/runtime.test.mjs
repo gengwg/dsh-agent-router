@@ -57,12 +57,37 @@ function findDshNodeModules() {
 const dshRoot = findDshNodeModules()
 const skip = dshRoot ? false : 'DSH not installed (set DSH_NODE_MODULES)'
 
-test('the installed DSH version satisfies the package engine range', { skip }, () => {
+function satisfiesDshEngine(version, range) {
   const require = createRequire(import.meta.url)
   const { satisfies } = require(join(dshRoot, 'semver'))
+  return satisfies(version, range, { includePrerelease: true })
+}
+
+test('the installed DSH version satisfies the package engine range', { skip }, () => {
+  const require = createRequire(import.meta.url)
   const { version } = require(join(dshRoot, '..', 'package.json'))
   const { engines } = require('../package.json')
-  assert.equal(satisfies(version, engines.dsh), true, `${version} does not satisfy ${engines.dsh}`)
+  assert.equal(satisfiesDshEngine(version, engines.dsh), true, `${version} does not satisfy ${engines.dsh}`)
+})
+
+test('the package engine range matches DSH prerelease boundaries', { skip }, () => {
+  const require = createRequire(import.meta.url)
+  const { engines } = require('../package.json')
+  const cases = [
+    ['0.2.2-rc.5', true],
+    ['0.2.2', true],
+    ['0.3.0-alpha.1', false],
+    ['0.3.0-rc.0', false],
+    ['0.3.0-rc.1', true],
+    ['0.3.0', true],
+    ['0.3.1-rc.1', true],
+    ['0.3.1', true],
+    ['0.4.0-alpha.0', false],
+    ['0.4.0', false],
+  ]
+  for (const [version, expected] of cases) {
+    assert.equal(satisfiesDshEngine(version, engines.dsh), expected, `${version} does not satisfy ${engines.dsh}`)
+  }
 })
 
 async function realLoader() {
