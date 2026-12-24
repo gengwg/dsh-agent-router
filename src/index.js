@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { Config, validateConfig } from './config.js';
 import { decide, extractPromptText } from './policy.js';
 
@@ -20,12 +22,30 @@ function providerRejectsAgentOptions(service, spec) {
   return provider !== undefined && provider.capabilities?.agentOptions !== true;
 }
 
+/**
+ * The options the caller asked for. DSH's subagent tool puts the default model
+ * from Settings in the same fields as a route the agent chose, so only the tool
+ * call shows which one it is. The shared signal ties the spec to that call: a
+ * workflow, for one, starts children with explicit routes from inside its own.
+ */
+function requestedOptions(ctx, call, spec) {
+  const { provider, model, reasoningEffort, ...rest } = spec.agentOptions ?? {};
+  const args = call?.arguments;
+  if (reasoningEffort || !args || call.signal !== spec.signal) return spec.agentOptions;
+  if (args.provider || args.model || args.reasoning_effort) return spec.agentOptions;
+  // DSH 0.2 has the service without a default route.
+  const route = ctx.get('subagentModelSelection')?.defaultRoute?.();
+  return route && route.provider === provider && route.model === model ? rest : spec.agentOptions;
+}
+
 export function apply(ctx, config = {}) {
   // Cordis already validated against `Config`; revalidating keeps direct
   // callers (tests, other hosts) on the same fail-loud path.
   const { rules } = validateConfig(config);
   const service = ctx.subagents;
   const startActivation = service.startActivation;
+  const toolCall = new AsyncLocalStorage();
+  ctx.on('tools/execute', (exec, next) => toolCall.run(exec, next));
   ctx.effect(() => {
     let active = true;
     const wrapped = async (spec) => {
@@ -35,7 +55,7 @@ export function apply(ctx, config = {}) {
       const decision = decide(rules, {
         label: spec.label,
         promptText: extractPromptText(spec.prompt),
-        requested: spec.agentOptions,
+        requested: requestedOptions(ctx, toolCall.getStore(), spec),
       });
       if (decision.action === 'passthrough') return startActivation.call(service, spec);
       return startActivation.call(service, { ...spec, agentOptions: decision.agentOptions });

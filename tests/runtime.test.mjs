@@ -13,6 +13,8 @@ test('the package entry loads and routes in the JavaScript runtime', async () =>
   const original = async spec => spec
   const ctx = {
     subagents: { startActivation: original },
+    get() {},
+    on() {},
     effect(disposer) {
       restore = disposer()
       return () => { restore = undefined }
@@ -135,6 +137,40 @@ test('the DSH loader rejects a malformed rule instead of wrapping activation', {
   const entry = ctx.loader.resolve('agent-router')
   await assert.rejects(entry.fiber.await(), /rules\.0\.match/)
   assert.equal(subagents.startActivation, original)
+
+  await loaderFiber.dispose()
+})
+
+// DSH fills in the Settings default subagent model in the same fields as a route
+// the agent chose. Runs the real tool pipeline and subagent tool.
+test('the DSH Settings default model gives way to a rule, a route the agent names does not', { skip }, async (t) => {
+  const load = name => import(`${dshRoot}/@deepseek-ai/${name}`)
+  const { SubagentModelSelectionConfig } = await load('dsh-tool-subagent/lib/model-selection-settings.js')
+  if (!SubagentModelSelectionConfig.prototype.defaultRoute) return t.skip('this DSH has no default subagent model')
+  const { ctx, loaderFiber } = await realLoader()
+  const register = () => () => {}
+  ctx.provide('systemPrompt', { tools: register, section: register, context: register, getSectionOrder: () => 0, getContextOrder: () => 0 })
+  const spawn = { name: 'spawn', continuable: true, capabilities: { agentOptions: true } }
+  const started = []
+  ctx.provide('subagents', {
+    getProvider: () => spawn,
+    resolveMaxDepth: () => undefined,
+    startActivation: async (spec) => { started.push(spec.agentOptions?.model); return { name: 'agent-1' } },
+  })
+  const [fallback, other] = ['default-model', 'other-model'].map(model => ({ provider: 'p', model }))
+  await ctx.plugin((await load('dsh-tools/lib/index.js')).default, {}).await()
+  await ctx.plugin(await load('dsh-tool-registry-native/lib/index.js'), {}).await()
+  await ctx.plugin(SubagentModelSelectionConfig, { enabled: true, allowedModels: [fallback, other], defaultModel: fallback }).await()
+  await ctx.loader.create({ id: 'agent-router', name: 'dsh-agent-router', config: { rules } })
+  await ctx.loader.resolve('agent-router').fiber.await()
+  await ctx.plugin(await load('dsh-tool-subagent/lib/index.js'), { provider: 'spawn', modelSelection: true }).await()
+
+  const agent = { options: {}, model: { current: () => ({}) }, session: { append() {} } }
+  for (const route of [{}, { provider: '', model: '' }, fallback, other]) {
+    const args = JSON.stringify({ description: 'review', prompt: 'inspect this', ...route })
+    await ctx.tools.execute({ agent, calls: [{ type: 'tool-call', id: `call-${started.length}`, name: 'subagent', arguments: args }], signal: new AbortController().signal })
+  }
+  assert.deepEqual(started, ['test-model', 'test-model', 'default-model', 'other-model'])
 
   await loaderFiber.dispose()
 })
