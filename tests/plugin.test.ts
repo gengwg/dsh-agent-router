@@ -11,21 +11,37 @@ interface ActivationSpec {
   [key: string]: unknown;
 }
 
-function createContext() {
+type ToolCall = { arguments: Record<string, unknown>; signal: AbortSignal };
+
+function createContext(services: Record<string, unknown> = {}) {
   const calls: ActivationSpec[] = [];
   const original = async (spec: ActivationSpec) => {
     calls.push(spec);
     return 'activation-result';
   };
   let disposeEffect: (() => void) | undefined;
+  let aroundTool = (_call: ToolCall, next: () => Promise<unknown>) => next();
   const ctx = {
     subagents: { startActivation: original },
+    get: (name: string) => services[name],
+    on(event: string, listener: typeof aroundTool) {
+      assert.equal(event, 'tools/execute');
+      aroundTool = listener;
+    },
     effect(execute: () => () => void) {
       disposeEffect = execute();
       return disposeEffect;
     },
   };
-  return { ctx, calls, original, dispose: () => disposeEffect?.() };
+  // As DSH's subagent tool does: start the child with the tool call's own signal.
+  const delegate = (args: Record<string, unknown>, agentOptions: Record<string, unknown>) => {
+    const { signal } = new AbortController();
+    return aroundTool({ arguments: args, signal }, async () => {
+      await new Promise(setImmediate);
+      return ctx.subagents.startActivation({ label: 'x', prompt: 'investigate', agentOptions, signal });
+    });
+  };
+  return { ctx, calls, original, delegate, dispose: () => disposeEffect?.() };
 }
 
 const rules = [
@@ -91,6 +107,8 @@ test('wraps and restores a prototype method like the real SubagentRuntime', asyn
   let disposeEffect: (() => void) | undefined;
   const ctx = {
     subagents: service,
+    get() {},
+    on() {},
     effect(execute: () => () => void) {
       disposeEffect = execute();
       return disposeEffect;
@@ -185,4 +203,55 @@ test('passes through when a known provider omits the agentOptions capability', a
   const spec = { label: 'a', provider: 'bare', prompt: 'investigate' };
   await ctx.subagents.startActivation(spec);
   assert.equal(calls[0], spec);
+});
+
+const settingsDefault = { provider: 'deepseek', model: 'default-model' };
+const withSettingsDefault = { subagentModelSelection: { defaultRoute: () => ({ ...settingsDefault }) } };
+
+test('routes a delegation that only carries the Settings default model', async () => {
+  const { ctx, calls, delegate } = createContext(withSettingsDefault);
+  apply(ctx, { rules });
+  await delegate({ provider: '', model: '' }, { ...settingsDefault, reasoningEffort: undefined, maxTokens: 2048 });
+  assert.deepEqual(calls[0].agentOptions, {
+    maxTokens: 2048,
+    provider: 'anthropic',
+    model: 'claude-sonnet-4',
+    reasoningEffort: 'high',
+  });
+});
+
+test('keeps a route the agent named, even the Settings default one', async () => {
+  const { ctx, calls, delegate } = createContext(withSettingsDefault);
+  apply(ctx, { rules });
+  const chosen = { ...settingsDefault, reasoningEffort: undefined };
+  await Promise.all([delegate(settingsDefault, chosen), delegate({}, chosen)]);
+  assert.deepEqual(calls.map((spec) => spec.agentOptions?.model), ['default-model', 'claude-sonnet-4']);
+});
+
+test('keeps a preset route that is not the Settings default', async () => {
+  const { ctx, calls, delegate } = createContext(withSettingsDefault);
+  apply(ctx, { rules });
+  await delegate({}, { provider: 'deepseek', model: 'tool-configured' });
+  await delegate({}, { ...settingsDefault, reasoningEffort: 'low' });
+  assert.deepEqual(calls.map((spec) => spec.agentOptions?.model), ['tool-configured', 'default-model']);
+});
+
+test('keeps a route set by a caller other than the subagent tool', async () => {
+  const { ctx, calls, delegate } = createContext(withSettingsDefault);
+  apply(ctx, { rules });
+  const spec = { label: 'x', prompt: 'investigate', agentOptions: settingsDefault };
+  await ctx.subagents.startActivation(spec);
+  assert.equal(calls[0], spec);
+  // A workflow runs inside its own tool call but starts children with another signal.
+  ctx.subagents.startActivation = ((start) => (inner: ActivationSpec) =>
+    start({ ...inner, signal: new AbortController().signal }))(ctx.subagents.startActivation);
+  await delegate({ script: '...' }, settingsDefault);
+  assert.equal(calls[1].agentOptions?.model, 'default-model');
+});
+
+test('works on a DSH whose model selection has no default', async () => {
+  const { ctx, calls, delegate } = createContext({ subagentModelSelection: {} });
+  apply(ctx, { rules });
+  await delegate({}, settingsDefault);
+  assert.equal(calls[0].agentOptions?.model, 'default-model');
 });

@@ -70,6 +70,8 @@ silently pass everything through.
   `label + "\n" + prompt text`; an empty keyword never matches.
 - **Explicit routes are preserved.** If the delegating agent asked for a
   provider/model itself, rules without `overrideExplicit` leave it alone.
+  The default subagent model in DSH's Settings is not a request: a matching
+  rule replaces it.
 - **No fallback route.** A delegation no rule matches passes through untouched, so
   DSH's own inheritance applies.
 - **Non-route options survive.** `cwd`, token limits and other `agentOptions` are
@@ -101,7 +103,7 @@ npm test
 ```
 
 The unit tests need Node 22.18+ (TypeScript test files run via type stripping).
-Two tests load the plugin through DSH's real Cordis loader, and another checks the
+Three tests load the plugin through DSH's real Cordis loader, and another checks the
 installed DSH version against `engines.dsh`. They find a global DSH install
 automatically or via `DSH_NODE_MODULES=<dsh>/node_modules`, and are skipped when
 none is present. Tested against DSH `0.2.2-rc.5` and `0.3.0-rc.1`. DSH `0.2.1-rc.5`
