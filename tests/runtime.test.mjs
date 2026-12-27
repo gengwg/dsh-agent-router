@@ -85,7 +85,12 @@ test('the package engine range matches DSH prerelease boundaries', { skip }, () 
     ['0.3.1-rc.1', true],
     ['0.3.1', true],
     ['0.4.0-alpha.0', false],
-    ['0.4.0', false],
+    ['0.4.0-rc.0', false],
+    ['0.4.0-rc.1', true],
+    ['0.4.0', true],
+    ['0.4.1', true],
+    ['0.5.0-alpha.0', false],
+    ['0.5.0', false],
   ]
   for (const [version, expected] of cases) {
     assert.equal(satisfiesDshEngine(version, engines.dsh), expected, `${version} does not satisfy ${engines.dsh}`)
